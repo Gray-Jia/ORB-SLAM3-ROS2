@@ -29,6 +29,7 @@
 #include <sensor_msgs/msg/imu.hpp>
 
 #include "System.h"
+#include "slam_node.hpp"
 
 namespace
 {
@@ -149,10 +150,6 @@ public:
       clahe_ = cv::createCLAHE(3.0, {8, 8});
     }
 
-    if (!output_dir.empty()) {
-      open_trajectories(output_dir);
-    }
-
     pose_pub_ = create_publisher<Pose>("~/pose", 10);
     status_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("~/tracking", 10);
     const auto first_topic = parameter("image_topic", stereo_ ? std::string("/camera/left/image_raw") :
@@ -175,6 +172,14 @@ public:
         [this](Imu::ConstSharedPtr data) {receive_imu(*data);});
     }
     slam_ = std::make_unique<ORB_SLAM3::System>(vocabulary, settings_file, sensor_, use_viewer);
+    if (!output_dir.empty()) {
+      try {
+        open_trajectories(output_dir);
+      } catch (...) {
+        slam_->Shutdown();
+        throw;
+      }
+    }
     RCLCPP_INFO(get_logger(), "ORB-SLAM3 ready in %s mode", mode_.c_str());
   }
 
@@ -482,7 +487,14 @@ private:
 };
 }  // namespace
 
-int main(int argc, char * argv[])
+namespace orb_slam3_ros2
+{
+rclcpp::Node::SharedPtr make_slam_node(const rclcpp::NodeOptions & options)
+{
+  return std::make_shared<SlamNode>(options);
+}
+
+int run_slam_node(int argc, char * argv[])
 {
   rclcpp::init(argc, argv);
   int result = 0;
@@ -497,3 +509,4 @@ int main(int argc, char * argv[])
   rclcpp::shutdown();
   return result;
 }
+}  // namespace orb_slam3_ros2

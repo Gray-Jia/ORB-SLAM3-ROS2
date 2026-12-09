@@ -13,7 +13,7 @@ sudo apt update
 sudo apt install build-essential cmake ninja-build python3-colcon-common-extensions \
   libopencv-dev libeigen3-dev libboost-serialization-dev libssl-dev \
   libgl1-mesa-dev libegl1-mesa-dev libglew-dev libx11-dev \
-  ros-humble-ros-base ros-humble-ament-cmake ros-humble-cv-bridge \
+  ros-humble-ros-base ros-humble-ament-cmake ros-humble-ament-cmake-gtest ros-humble-cv-bridge \
   ros-humble-diagnostic-msgs ros-humble-launch-ros \
   ros-humble-rosbag2 ros-humble-rosbag2-storage-default-plugins
 ```
@@ -32,6 +32,15 @@ ros2 pkg executables orb_slam3_ros2
 ```
 
 看到 `orb_slam3_ros2 slam_node` 后即可启动节点。构建会解压包内的 ORB 词典，并安装示例标定。
+
+## 运行回归测试
+
+在工作区根目录完成构建后，执行以下命令。测试会在进程内发布合成图像和 IMU 消息，检查五种运行模式、时间戳同步、轨迹格式、鱼眼标定和无效输入。
+
+```bash
+colcon test --packages-select orb_slam3_ros2 --event-handlers console_direct+
+colcon test-result --verbose
+```
 
 ## 首次运行 EuRoC 双目示例
 
@@ -106,7 +115,7 @@ head -n 3 "$run_dir/trajectory_online.tum"
 - 示例标定绑定数据集与成像模式。换相机或改分辨率时通过 `settings:=/path/to/camera.yaml` 指定对应的 ORB-SLAM3 YAML。EuRoC 双目示例接收原始图像并由核心校正。已校正图像应使用匹配的 `Rectified` 标定。旧式 ROS 1 双目标定可通过节点参数 `legacy_rectify` 读取 `LEFT.*` 和 `RIGHT.*`。
 - RGB-D 深度图必须配准到 RGB 图像。支持 `16UC1` 和 `32FC1`，深度的单位由标定里的 `RGBD.DepthMapFactor` 或旧格式的 `DepthMapFactor` 指定。默认的 TUM fr1 文件适用于原始 16 位 TUM PNG 深度值。米制浮点深度用因子 `1.0`，常见的毫米整型深度用 `1000.0`。
 - 节点按消息头时间戳配对。默认允许双目或 RGB-D 图像相差 5 ms，惯性模式等待 IMU 覆盖图像时刻。角速度单位为 rad/s，比力单位为 m/s²。节点参数 `camera_to_imu_offset_sec` 按 `t_imu = t_cam + offset` 定义，输出仍沿用原始图像时间。节点丢弃各输入流中时间戳重复或倒退的消息。录包回跳或循环时应重启节点。
-- Pangolin 查看器默认关闭。有可用桌面 OpenGL 上下文时可传入 `use_viewer:=true`。
+- Pangolin 查看器默认关闭。有可用桌面 OpenGL 上下文时可传入 `use_viewer:=true`。用查看器菜单中的 `Close Viewer` 关闭窗口，结束 ROS 2 节点及保存轨迹时在启动终端按 Ctrl+C。
 
 要启动双目惯性模式，在工作区根目录加载环境并复制示例参数文件。
 

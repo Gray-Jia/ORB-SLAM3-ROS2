@@ -20,7 +20,9 @@
 #include "Viewer.h"
 #include <pangolin/pangolin.h>
 
+#include <chrono>
 #include <mutex>
+#include <thread>
 
 namespace ORB_SLAM3
 {
@@ -161,9 +163,31 @@ bool Viewer::ParseViewerParamFile(cv::FileStorage &fSettings)
 
 void Viewer::Run()
 {
-    mbFinished = false;
-    mbStopped = false;
+    {
+        unique_lock<mutex> lock(mMutexFinish);
+        mbFinished = false;
+    }
+    {
+        unique_lock<mutex> lock(mMutexStop);
+        mbStopped = false;
+    }
 
+    try
+    {
+        RunWindow();
+    }
+    catch(const std::exception &error)
+    {
+        cerr << "ORB-SLAM3 viewer stopped: " << error.what() << endl;
+    }
+    if(pangolin::GetBoundWindow())
+        pangolin::DestroyWindow("ORB-SLAM3: Map Viewer");
+    mpTracker->SetStepByStep(false);
+    SetFinish();
+}
+
+void Viewer::RunWindow()
+{
     pangolin::CreateWindowAndBind("ORB-SLAM3: Map Viewer",1024,768);
 
     // 3D Mouse handler requires depth testing to be enabled
@@ -184,7 +208,7 @@ void Viewer::Run()
     pangolin::Var<bool> menuShowInertialGraph("menu.Show Inertial Graph",true,true);
     pangolin::Var<bool> menuLocalizationMode("menu.Localization Mode",false,true);
     pangolin::Var<bool> menuReset("menu.Reset",false,false);
-    pangolin::Var<bool> menuStop("menu.Stop",false,false);
+    pangolin::Var<bool> menuCloseViewer("menu.Close Viewer",false,false);
     pangolin::Var<bool> menuStepByStep("menu.Step By Step",false,true);  // false, true
     pangolin::Var<bool> menuStep("menu.Step",false,false);
 
@@ -204,7 +228,17 @@ void Viewer::Run()
     Twc.SetIdentity();
     pangolin::OpenGlMatrix Ow; // Oriented with g in the z axis
     Ow.SetIdentity();
-    cv::namedWindow("ORB-SLAM3: Current Frame");
+    const char* frameWindow = "ORB-SLAM3: Current Frame";
+    bool showFrame = true;
+    try
+    {
+        cv::namedWindow(frameWindow);
+    }
+    catch(const cv::Exception &error)
+    {
+        showFrame = false;
+        cerr << "ORB-SLAM3 frame preview unavailable: " << error.what() << endl;
+    }
 
     bool bFollow = true;
     bool bLocalizationMode = false;
@@ -219,7 +253,7 @@ void Viewer::Run()
     float trackedImageScale = mpTracker->GetImageScale();
 
     cout << "Starting the Viewer" << endl;
-    while(1)
+    while(!CheckFinish() && !pangolin::ShouldQuit() && !menuCloseViewer)
     {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -317,26 +351,28 @@ void Viewer::Run()
 
         pangolin::FinishFrame();
 
-        cv::Mat toShow;
-        cv::Mat im = mpFrameDrawer->DrawFrame(trackedImageScale);
-
-        if(both){
-            cv::Mat imRight = mpFrameDrawer->DrawRightFrame(trackedImageScale);
-            cv::hconcat(im,imRight,toShow);
-        }
-        else{
-            toShow = im;
-        }
-
-        if(mImageViewerScale != 1.f)
+        if(showFrame)
         {
-            int width = toShow.cols * mImageViewerScale;
-            int height = toShow.rows * mImageViewerScale;
-            cv::resize(toShow, toShow, cv::Size(width, height));
+            const cv::Mat left = mpFrameDrawer->DrawFrame(trackedImageScale);
+            cv::Mat toShow = left;
+            if(both)
+            {
+                cv::Mat right = mpFrameDrawer->DrawRightFrame(trackedImageScale);
+                cv::hconcat(left,right,toShow);
+            }
+            if(mImageViewerScale != 1.f)
+            {
+                const int width = toShow.cols * mImageViewerScale;
+                const int height = toShow.rows * mImageViewerScale;
+                cv::resize(toShow, toShow, cv::Size(width, height));
+            }
+            cv::imshow(frameWindow,toShow);
+            cv::waitKey(mT);
         }
-
-        cv::imshow("ORB-SLAM3: Current Frame",toShow);
-        cv::waitKey(mT);
+        else
+        {
+            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(mT));
+        }
 
         if(menuReset)
         {
@@ -354,20 +390,6 @@ void Viewer::Run()
             menuReset = false;
         }
 
-        if(menuStop)
-        {
-            if(bLocalizationMode)
-                mpSystem->DeactivateLocalizationMode();
-
-            // Stop all threads
-            mpSystem->Shutdown();
-
-            // Save camera trajectory
-            mpSystem->SaveTrajectoryEuRoC("CameraTrajectory.txt");
-            mpSystem->SaveKeyFrameTrajectoryEuRoC("KeyFrameTrajectory.txt");
-            menuStop = false;
-        }
-
         if(Stop())
         {
             while(isStopped() && !CheckFinish())
@@ -376,11 +398,12 @@ void Viewer::Run()
             }
         }
 
-        if(CheckFinish())
-            break;
     }
 
-    SetFinish();
+    if(bLocalizationMode)
+        mpSystem->DeactivateLocalizationMode();
+    if(showFrame)
+        cv::destroyWindow(frameWindow);
 }
 
 void Viewer::RequestFinish()

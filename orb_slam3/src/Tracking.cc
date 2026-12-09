@@ -18,6 +18,7 @@
 
 
 #include "Tracking.h"
+#include <algorithm>
 #include <stdexcept>
 
 #include "ORBmatcher.h"
@@ -2301,13 +2302,13 @@ void Tracking::Track()
             mlFrameTimes.push_back(mCurrentFrame.mTimeStamp);
             mlbLost.push_back(mState==LOST);
         }
-        else
+        else if(!mlRelativeFramePoses.empty())
         {
-            // This can happen if tracking is lost
+            // Preserve the reference for tracking and mark this frame unavailable for export.
             mlRelativeFramePoses.push_back(mlRelativeFramePoses.back());
             mlpReferences.push_back(mlpReferences.back());
-            mlFrameTimes.push_back(mlFrameTimes.back());
-            mlbLost.push_back(mState==LOST);
+            mlFrameTimes.push_back(mCurrentFrame.mTimeStamp);
+            mlbLost.push_back(true);
         }
 
     }
@@ -2329,6 +2330,10 @@ void Tracking::StereoInitialization()
 {
     if(mCurrentFrame.N>500)
     {
+        if(std::none_of(mCurrentFrame.mvDepth.begin(), mCurrentFrame.mvDepth.end(),
+                        [](float depth) { return depth > 0; }))
+            return;
+
         if (mSensor == System::IMU_STEREO || mSensor == System::IMU_RGBD)
         {
             if (!mCurrentFrame.mpImuPreintegrated || !mLastFrame.mpImuPreintegrated)
@@ -3776,7 +3781,7 @@ void Tracking::Reset(bool bLocMap)
     if(mpViewer)
     {
         mpViewer->RequestStop();
-        while(!mpViewer->isStopped())
+        while(!mpViewer->isStopped() && !mpViewer->isFinished())
             usleep(3000);
     }
 
@@ -3836,7 +3841,7 @@ void Tracking::ResetActiveMap(bool bLocMap)
     if(mpViewer)
     {
         mpViewer->RequestStop();
-        while(!mpViewer->isStopped())
+        while(!mpViewer->isStopped() && !mpViewer->isFinished())
             usleep(3000);
     }
 

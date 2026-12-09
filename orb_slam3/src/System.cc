@@ -336,7 +336,7 @@ Sophus::SE3f System::TrackRGBD(const cv::Mat &im, const cv::Mat &depthmap, const
         cv::resize(im,resizedIm,settings_->newImSize());
         imToFeed = resizedIm;
 
-        cv::resize(depthmap,imDepthToFeed,settings_->newImSize());
+        cv::resize(depthmap,imDepthToFeed,settings_->newImSize(),0,0,cv::INTER_NEAREST);
     }
 
     // Check mode change

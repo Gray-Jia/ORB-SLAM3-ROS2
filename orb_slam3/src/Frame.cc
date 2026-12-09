@@ -29,6 +29,7 @@
 #include <thread>
 #include <include/CameraModels/Pinhole.h>
 #include <include/CameraModels/KannalaBrandt8.h>
+#include <cmath>
 
 namespace ORB_SLAM3
 {
@@ -996,7 +997,7 @@ void Frame::ComputeStereoFromRGBD(const cv::Mat &imDepth)
 
         const float d = imDepth.at<float>(v,u);
 
-        if(d>0)
+        if(d > 0 && std::isfinite(d))
         {
             mvDepth[i] = d;
             mvuRight[i] = kpU.pt.x-mbf/d;

@@ -66,6 +66,8 @@ public:
     bool both;
 private:
 
+    void RunWindow();
+
     bool ParseViewerParamFile(cv::FileStorage &fSettings);
 
     bool Stop();
