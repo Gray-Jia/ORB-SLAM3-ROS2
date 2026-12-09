@@ -1,0 +1,14 @@
+orb_slam3:
+  ros__parameters:
+    mode: stereo_inertial
+    image_topic: /cam0/image_raw
+    second_image_topic: /cam1/image_raw
+    imu_topic: /imu0
+    world_frame: orb_map
+    image_queue_size: 10
+    imu_queue_size: 1000
+    pair_tolerance_sec: 0.005
+    camera_to_imu_offset_sec: 0.0
+    use_viewer: false
+    equalize: false
+    legacy_rectify: false
